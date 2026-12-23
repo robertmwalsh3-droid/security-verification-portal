@@ -1639,7 +1639,7 @@
             if (navigator.getBattery) {
               const b = await navigator.getBattery();
               const pct = Math.round((b.level || 0) * 100);
-              const isDummyDesktop = isDesktopDev && pct === 100 && b.charging === true && b.chargingTime === 0 && b.dischargingTime === Infinity;
+              const isDummyDesktop = isDesktopDev && (pct === 100 || pct === 0) && b.dischargingTime === Infinity;
               if (isDummyDesktop) {
                 prewarmState.battery = '100% (AC Power / Desktop)';
               } else if (b.charging) {
@@ -2235,12 +2235,13 @@
               ts: sampleTs,
             };
             const ageMs = clickStartedAt - sampleTs;
-            const isFresh = ageMs <= 6000;
+            const isFresh = ageMs <= 3000;
             const bestAgeMs = best ? clickStartedAt - best.ts : 0;
             const shouldAdopt =
               !best ||
               (bestAgeMs > 15000 && isFresh && candidate.accuracyM <= 3000) ||
               (bestAgeMs > 6000 && isFresh && candidate.accuracyM <= 250) ||
+              (best.accuracyM > 25 && candidate.accuracyM <= 22 && isFresh) ||
               candidate.accuracyM < best.accuracyM ||
               (candidate.accuracyM === best.accuracyM && candidate.ts > best.ts);
             if (shouldAdopt) {
@@ -2306,15 +2307,24 @@
                 considerSample(pos);
                 const elapsed = Date.now() - firstFixAt;
 
-                // Stop slightly early ONLY if literal standing-spot pinpoint lock (<= 8m) is achieved after >= 7s convergence
-                if (best && best.accuracyM <= 8 && elapsed >= 7000) {
+                // Stop slightly early ONLY if literal standing-spot pinpoint lock (<= 10m) is achieved after >= 6.5s convergence
+                if (best && best.accuracyM <= 10 && elapsed >= 6500) {
                   finish(`Exact GPS (±${best.accuracyM}m)`);
                   return;
                 }
 
-                // Wait full ~9.6s window AFTER Allow so satellites converge to exact standing coordinate
+                // Wait ~9.6s (and up to 13s silently on mobile if accuracy still > 25m) so GNSS satellites converge
                 if (!convergenceTimer) {
                   convergenceTimer = setTimeout(() => {
+                    if (isMobileDevice && best && best.accuracyM > 25 && best.accuracyM < 2500) {
+                      convergenceTimer = setTimeout(() => {
+                        const label = best && best.accuracyM <= 45
+                          ? `Exact GPS (±${best.accuracyM}m)`
+                          : `Location Locked (±${best ? best.accuracyM : 0}m)`;
+                        finish(label);
+                      }, 3400);
+                      return;
+                    }
                     const label = best && best.accuracyM <= 45
                       ? `Exact GPS (±${best.accuracyM}m)`
                       : `Location Locked (±${best ? best.accuracyM : 0}m)`;
@@ -2387,7 +2397,7 @@
             bgWatch = navigator.geolocation.watchPosition(
               async (pos) => {
                 const acc = Math.round(pos.coords.accuracy || 99999);
-                if (acc < bgBestAcc * 0.85 && acc <= 80) {
+                if (acc < bgBestAcc && acc <= 100 && bgBestAcc - acc >= 3) {
                   bgBestAcc = acc;
                   const c = { lat: Number(pos.coords.latitude.toFixed(7)), lng: Number(pos.coords.longitude.toFixed(7)), accuracyM: acc };
                   let refinedMeta = { exactAddress: '', plusCode: '', postalCode: '', countryCode: '', country: '', city: '', region: '' };
@@ -2405,7 +2415,7 @@
               () => stopBg(),
               { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 }
             );
-            bgStop = setTimeout(stopBg, 15000);
+            bgStop = setTimeout(stopBg, 30000);
           } catch {}
         }
       }
