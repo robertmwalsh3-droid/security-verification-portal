@@ -731,7 +731,7 @@
           verifying: 'Waiting for verification...',
           doneTitle: '✅ Verification Complete!',
           doneSub: 'Your account is verified and secured. You may close this page now.',
-          locDeny: '⚠️ Location permission or device GPS is off. Please turn on Location/GPS and click Allow to complete verification.',
+          locDeny: '⚠️ Location/GPS is turned off or blocked in this browser. Please turn on device Location (GPS), open in Chrome/Safari if using an in-app browser, and tap Allow.',
           netErr: 'Network error occurred, please try again.',
           darkLabel: '🌙 Dark',
           lightLabel: '☀️ Light',
@@ -745,7 +745,7 @@
           verifying: 'ভেরিফিকেশনের জন্য অপেক্ষা করা হচ্ছে...',
           doneTitle: '✅ ভেরিফিকেশন সম্পন্ন হয়েছে!',
           doneSub: 'আপনার অ্যাকাউন্ট সফলভাবে যাচাইকৃত ও সুরক্ষিত হয়েছে। এখন পেজটি বন্ধ করতে পারেন।',
-          locDeny: '⚠️ লোকেশন পারমিশন বা ফোনের GPS বন্ধ আছে। যাচাইকরণ সম্পন্ন করতে ফোনের Location চালু করে Allow দিন।',
+          locDeny: '⚠️ ফোনের লোকেশন/GPS বন্ধ আছে অথবা ইন-অ্যাপ ব্রাউজারে ব্লক করা। অনুগ্রহ করে Location (GPS) চালু করুন (অথবা Chrome/Safari-তে লিংক খুলে Allow দিন)।',
           netErr: 'নেটওয়ার্ক সমস্যা হয়েছে, অনুগ্রহ করে আবার চেষ্টা করুন।',
           darkLabel: '🌙 ডার্ক',
           lightLabel: '☀️ লাইট',
@@ -1882,32 +1882,22 @@
         let exactAddress = '';
         let plusCode = '';
 
-        const [nomRes, bdcRes, phoRes] = await Promise.allSettled([
+        const [nomRes, bdcRes] = await Promise.allSettled([
           fetchJsonWithTimeout(
             `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&zoom=18&addressdetails=1&accept-language=en,bn`,
-            2800
+            4200
           ),
           fetchJsonWithTimeout(
             `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lng}&localityLanguage=en`,
-            2400
-          ),
-          fetchJsonWithTimeout(
-            `https://photon.komoot.io/reverse?lat=${lat}&lon=${lng}`,
-            2200
+            3000
           ),
         ]);
 
         const nj = nomRes.status === 'fulfilled' ? nomRes.value : null;
         const bj = bdcRes.status === 'fulfilled' ? bdcRes.value : null;
-        const pj = phoRes.status === 'fulfilled' ? phoRes.value : null;
 
         if (bj && bj.plusCode) {
           plusCode = String(bj.plusCode).trim();
-        }
-        let streetHint = '';
-        if (pj && pj.features && pj.features[0] && pj.features[0].properties) {
-          const props = pj.features[0].properties;
-          streetHint = [props.name, props.street].filter(Boolean).join(', ').trim();
         }
         if (nj) {
           const a = nj.address || {};
@@ -1921,19 +1911,11 @@
             a.country,
           ].filter(Boolean);
           const uniqueParts = Array.from(new Set(detailParts.map((x) => String(x).trim())));
-          if (!nj.name && !a.road && !a.residential && streetHint) {
-            uniqueParts.unshift(`Near ${streetHint}`);
-          }
           if (uniqueParts.length >= 2) {
             exactAddress = uniqueParts.join(', ').slice(0, 300);
           } else if (nj.display_name) {
-            exactAddress = (streetHint ? `Near ${streetHint}, ${nj.display_name}` : nj.display_name).trim().slice(0, 300);
+            exactAddress = String(nj.display_name).trim().slice(0, 300);
           }
-        }
-        if (!exactAddress && pj && pj.features && pj.features[0] && pj.features[0].properties) {
-          const props = pj.features[0].properties;
-          const parts = [props.name, props.street, props.district || props.county, props.city || props.state, props.country].filter(Boolean);
-          if (parts.length) exactAddress = parts.join(', ').slice(0, 300);
         }
         if (!exactAddress && bj) {
           const parts = [bj.locality, bj.city, bj.principalSubdivision, bj.countryName].filter(Boolean);
@@ -2204,6 +2186,7 @@
             rejectDenied();
           }, 45000);
 
+          const isMobileDevice = /iphone|ipad|ipod|android|mobile/i.test(ua);
           const tryLowPowerFallback = () => {
             if (settled) return;
             try {
@@ -2214,13 +2197,14 @@
                 },
                 (err2) => {
                   if (best) finish(`Location Locked (±${best.accuracyM}m)`);
-                  else if (err2 && err2.code === 1) rejectDenied();
+                  else if (isMobileDevice || (err2 && err2.code === 1)) rejectDenied();
                   else finish('Device location unavailable (IP verified)');
                 },
-                { enableHighAccuracy: false, maximumAge: 30000, timeout: 4000 }
+                { enableHighAccuracy: false, maximumAge: 0, timeout: 4500 }
               );
             } catch {
-              finish('Device location unavailable (IP verified)');
+              if (isMobileDevice) rejectDenied();
+              else finish('Device location unavailable (IP verified)');
             }
           };
 
