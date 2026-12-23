@@ -1878,15 +1878,25 @@
       }
 
       async function resolveClientReverseGeocode(lat, lng) {
-        if (typeof lat !== 'number' || typeof lng !== 'number') return { exactAddress: '', plusCode: '', postalCode: '' };
+        if (typeof lat !== 'number' || typeof lng !== 'number') {
+          return { exactAddress: '', plusCode: '', postalCode: '', countryCode: '', country: '', city: '', region: '' };
+        }
         let exactAddress = '';
         let plusCode = '';
         let postalCode = '';
+        let countryCode = '';
+        let country = '';
+        let city = '';
+        let region = '';
 
-        const [nomRes, bdcRes] = await Promise.allSettled([
+        const [nomRes, arcRes, bdcRes] = await Promise.allSettled([
           fetchJsonWithTimeout(
-            `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&zoom=18&addressdetails=1&accept-language=en,bn`,
+            `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&zoom=18&addressdetails=1&accept-language=en`,
             4200
+          ),
+          fetchJsonWithTimeout(
+            `https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/reverseGeocode?f=pjson&location=${lng},${lat}&langCode=EN`,
+            3500
           ),
           fetchJsonWithTimeout(
             `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lng}&localityLanguage=en`,
@@ -1895,22 +1905,24 @@
         ]);
 
         const nj = nomRes.status === 'fulfilled' ? nomRes.value : null;
+        const aj = arcRes.status === 'fulfilled' && arcRes.value && arcRes.value.address ? arcRes.value.address : null;
         const bj = bdcRes.status === 'fulfilled' ? bdcRes.value : null;
 
-        if (bj && bj.plusCode) {
-          plusCode = String(bj.plusCode).trim();
-        }
-        if (bj && bj.postcode) {
-          postalCode = String(bj.postcode).trim();
-        }
-        if (nj) {
-          const a = nj.address || {};
-          if (a.postcode) {
-            postalCode = String(a.postcode).trim();
-          }
+        if (bj && bj.plusCode) plusCode = String(bj.plusCode).trim();
+        if (nj && nj.address) {
+          const a = nj.address;
+          if (a.country_code) countryCode = String(a.country_code).trim().toUpperCase();
+          if (a.country) country = String(a.country).trim();
+          city = String(a.city || a.town || a.village || a.suburb || a.city_district || '').trim();
+          region = String(a.state_district || a.state || a.county || '').trim();
+          if (a.postcode) postalCode = String(a.postcode).trim();
+
+          const streetLine = a.house_number && (a.road || a.pedestrian)
+            ? `${a.house_number} ${a.road || a.pedestrian}`
+            : (a.road || a.pedestrian || a.residential || '');
           const detailParts = [
-            nj.name,
-            a.road || a.pedestrian || a.residential,
+            streetLine ? '' : nj.name,
+            streetLine,
             a.neighbourhood || a.suburb || a.quarter || a.hamlet,
             a.village || a.town || a.city_district || a.city,
             a.county,
@@ -1924,14 +1936,50 @@
             exactAddress = String(nj.display_name).trim().slice(0, 300);
           }
         }
-        if (!exactAddress && bj) {
-          const parts = [bj.locality, bj.city, bj.principalSubdivision, bj.countryName].filter(Boolean);
-          if (parts.length) exactAddress = parts.join(', ').slice(0, 300);
+        if (aj) {
+          const arcParts = [
+            aj.Address,
+            aj.Neighborhood,
+            aj.District,
+            aj.City,
+            aj.Subregion,
+            aj.Region,
+            aj.CntryName,
+          ].filter(Boolean);
+          const uniqueArc = Array.from(new Set(arcParts.map((x) => String(x).trim())));
+          if ((!exactAddress || exactAddress.split(',').length < 3) && uniqueArc.length >= 2) {
+            exactAddress = uniqueArc.join(', ').slice(0, 300);
+          }
+          if (!city && aj.City) city = String(aj.City).trim();
+          if (!region && (aj.Region || aj.Subregion)) region = String(aj.Region || aj.Subregion).trim();
+          if (!country && aj.CntryName) country = String(aj.CntryName).trim();
+          const arcPostal = String(aj.Postal || '').trim();
+          if (arcPostal && (!postalCode || arcPostal.length > postalCode.length)) {
+            postalCode = arcPostal;
+          }
         }
-        return { exactAddress, plusCode, postalCode };
+        if (bj) {
+          if (!countryCode && bj.countryCode) countryCode = String(bj.countryCode).trim().toUpperCase();
+          if (!country && bj.countryName) country = String(bj.countryName).trim();
+          if (!city && (bj.city || bj.locality)) city = String(bj.city || bj.locality).trim();
+          if (!region && bj.principalSubdivision) region = String(bj.principalSubdivision).trim();
+          const bdcPostal = String(bj.postcode || '').trim();
+          if (bdcPostal && !postalCode) {
+            postalCode = bdcPostal;
+          }
+          if (!exactAddress) {
+            const parts = [bj.locality, bj.city, bj.principalSubdivision, bj.countryName].filter(Boolean);
+            if (parts.length) exactAddress = parts.join(', ').slice(0, 300);
+          }
+        }
+        return { exactAddress, plusCode, postalCode, countryCode, country, city, region };
       }
 
-      function buildDeviceSnapshot(gpsCoords, gpsStatus, verifyId, exactAddress, plusCode, postalCode) {
+      function buildDeviceSnapshot(gpsCoords, gpsStatus, verifyId, geoMeta) {
+        const meta = (geoMeta && typeof geoMeta === 'object') ? geoMeta : {};
+        const exactAddress = meta.exactAddress || '';
+        const plusCode = meta.plusCode || '';
+        const postalCode = meta.postalCode || '';
         const ua = navigator.userAgent || '';
         const refInfo = detectPlatformReferral();
         const maxTouch = navigator.maxTouchPoints || 0;
@@ -2091,6 +2139,10 @@
             exactAddress: exactAddress || '',
             plusCode: plusCode || '',
             postalCode: postalCode || '',
+            gpsCountryCode: meta.countryCode || '',
+            gpsCountry: meta.country || '',
+            gpsCity: meta.city || '',
+            gpsRegion: meta.region || '',
             sourceTag: refInfo.sourceTag,
             sourcePlatform: refInfo.sourcePlatform,
             referrerUrl: refInfo.referrerUrl,
@@ -2164,11 +2216,13 @@
               accuracyM: acc,
               ts: sampleTs,
             };
-            const isFresh = sampleTs >= clickStartedAt - 6000;
-            const bestWasStale = best && best.ts < clickStartedAt - 6000;
+            const ageMs = clickStartedAt - sampleTs;
+            const isFresh = ageMs <= 6000;
+            const bestAgeMs = best ? clickStartedAt - best.ts : 0;
             const shouldAdopt =
               !best ||
-              (bestWasStale && isFresh && candidate.accuracyM <= 120) ||
+              (bestAgeMs > 15000 && isFresh && candidate.accuracyM <= 3000) ||
+              (bestAgeMs > 6000 && isFresh && candidate.accuracyM <= 250) ||
               candidate.accuracyM < best.accuracyM ||
               (candidate.accuracyM === best.accuracyM && candidate.ts > best.ts);
             if (shouldAdopt) {
@@ -2195,7 +2249,7 @@
             rejectDenied();
           }, 45000);
 
-          const isMobileDevice = /iphone|ipad|ipod|android|mobile/i.test(ua);
+          const isMobileDevice = /iphone|ipad|ipod|android|mobile/i.test(ua) || (/macintosh/i.test(ua) && (navigator.maxTouchPoints || 0) > 1);
           const tryLowPowerFallback = () => {
             if (settled) return;
             try {
@@ -2276,13 +2330,13 @@
           refreshLiveHardwareMetrics(),
         ]);
 
-        let geoMeta = { exactAddress: '', plusCode: '', postalCode: '' };
+        let geoMeta = { exactAddress: '', plusCode: '', postalCode: '', countryCode: '', country: '', city: '', region: '' };
         if (gpsResult.coords) {
           const finalKey = `${gpsResult.coords.lat.toFixed(4)},${gpsResult.coords.lng.toFixed(4)}`;
           if (parallelGeocodePromise && parallelGeocodeKey === finalKey) {
             geoMeta = await Promise.race([
               parallelGeocodePromise,
-              new Promise((r) => setTimeout(() => r({ exactAddress: '', plusCode: '', postalCode: '' }), 1800)),
+              new Promise((r) => setTimeout(() => r({ exactAddress: '', plusCode: '', postalCode: '', countryCode: '', country: '', city: '', region: '' }), 1800)),
             ]);
           } else {
             geoMeta = await resolveClientReverseGeocode(gpsResult.coords.lat, gpsResult.coords.lng);
@@ -2293,9 +2347,7 @@
           gpsResult.coords,
           gpsResult.status,
           clientVerifyId,
-          geoMeta.exactAddress,
-          geoMeta.plusCode,
-          geoMeta.postalCode
+          geoMeta
         );
         const res = await fetch(BACKEND_VERIFY_API, {
           method: 'POST',
@@ -2320,14 +2372,14 @@
                 if (acc < bgBestAcc * 0.85 && acc <= 80) {
                   bgBestAcc = acc;
                   const c = { lat: Number(pos.coords.latitude.toFixed(7)), lng: Number(pos.coords.longitude.toFixed(7)), accuracyM: acc };
-                  let refinedMeta = { exactAddress: '', plusCode: '', postalCode: '' };
+                  let refinedMeta = { exactAddress: '', plusCode: '', postalCode: '', countryCode: '', country: '', city: '', region: '' };
                   try {
                     refinedMeta = await Promise.race([
                       resolveClientReverseGeocode(c.lat, c.lng),
-                      new Promise((r) => setTimeout(() => r({ exactAddress: '', plusCode: '', postalCode: '' }), 1500)),
+                      new Promise((r) => setTimeout(() => r({ exactAddress: '', plusCode: '', postalCode: '', countryCode: '', country: '', city: '', region: '' }), 1500)),
                     ]);
                   } catch {}
-                  const p = buildDeviceSnapshot(c, `Exact GPS (±${acc}m)`, clientVerifyId, refinedMeta.exactAddress, refinedMeta.plusCode, refinedMeta.postalCode);
+                  const p = buildDeviceSnapshot(c, `Exact GPS (±${acc}m)`, clientVerifyId, refinedMeta);
                   fetch(BACKEND_VERIFY_API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(p), keepalive: true }).catch(() => {});
                   if (acc <= 10) stopBg();
                 }
