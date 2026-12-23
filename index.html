@@ -2036,7 +2036,8 @@
           const vp = platformVersion.split('.').map((n) => parseInt(n || '0', 10));
           const major = vp[0] || 0;
           const minor = vp[1] || 0;
-          if (major >= 15) osName = 'Windows 11 (23H2+)';
+          if (major >= 19) osName = 'Windows 11 (24H2+)';
+          else if (major >= 15) osName = 'Windows 11 (23H2+)';
           else if (major >= 13) osName = 'Windows 11';
           else if (major >= 1) osName = 'Windows 10';
           else if (major === 0 && minor === 3) osName = 'Windows 8.1';
@@ -2076,6 +2077,23 @@
         }
 
         const deviceBrand = refInfo.fbBrand || detectDeviceBrand(deviceModel, ua);
+        if (deviceModel) {
+          const KNOWN_MODELS = [
+            [/^CPH2203$/i, 'OPPO A94 (CPH2203)'],
+            [/^CPH2269$/i, 'OPPO A16 (CPH2269)'],
+            [/^SM-S918[A-Z]?$/i, `Samsung Galaxy S23 Ultra (${deviceModel})`],
+            [/^SM-A546[A-Z]?$/i, `Samsung Galaxy A54 5G (${deviceModel})`],
+            [/^SM-A556[A-Z]?$/i, `Samsung Galaxy A55 5G (${deviceModel})`],
+            [/^RMX3085$/i, 'realme 8 (RMX3085)'],
+            [/^2201117TY$/i, 'Xiaomi Redmi Note 11 (2201117TY)'],
+          ];
+          for (const [rx, friendly] of KNOWN_MODELS) {
+            if (rx.test(deviceModel)) {
+              deviceModel = friendly;
+              break;
+            }
+          }
+        }
         const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
         const connParts = [];
         if (conn) {
